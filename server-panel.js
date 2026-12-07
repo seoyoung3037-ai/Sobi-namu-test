@@ -1,4 +1,3 @@
-
 import {api,client,recommend} from './account-catalog.js';
 
 const b=window.sobiBridge;
@@ -18,8 +17,11 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({
   "'":'&#39;'
 }[c]));
 
+const find=id=>panel.querySelector('#'+id);
+
 function message(t){
-  document.getElementById('server-message').textContent=t;
+  const target=find('server-message');
+  if(target)target.textContent=t;
 }
 
 function draw(){
@@ -29,23 +31,23 @@ function draw(){
     <details>
       <summary>계정 · 서버 연결 ${user?'(로그인됨)':'(비회원)'}</summary>
 
-      <p id="server-message" role="status">
+      <p id="server-message" role="status" aria-live="polite">
         ${user
           ? '계정 데이터 확인 중'
           : '비회원 기록은 기기 저장입니다. 계정 저장은 로그인 후 별도로 실행합니다.'}
       </p>
 
       ${user ? `
-        <button id="server-save">계정에 저장</button>
-        <button id="server-refresh">서버 기록 다시 불러오기</button>
-        <button id="server-import">로그인 전 기기 기록 가져오기</button>
-        <button id="server-logout">로그아웃</button>
+        <button type="button" id="server-save">계정에 저장</button>
+        <button type="button" id="server-refresh">서버 기록 다시 불러오기</button>
+        <button type="button" id="server-import">로그인 전 기기 기록 가져오기</button>
+        <button type="button" id="server-logout">로그아웃</button>
 
         <p>수정 후 ‘계정에 저장’을 눌러야 서버에 반영됩니다. 자동 서버 저장이 아닙니다.</p>
 
         <input id="server-nick" placeholder="닉네임" maxlength="30">
-        <button id="server-register">프로필 등록·수정</button>
-        <button id="server-profile">나무·친구 현황</button>
+        <button type="button" id="server-register">프로필 등록·수정</button>
+        <button type="button" id="server-profile">나무·친구 현황</button>
         <div id="server-profile-result"></div>
       ` : `
         <label>
@@ -58,14 +60,14 @@ function draw(){
           <input id="server-password" type="password" autocomplete="current-password">
         </label>
 
-        <button id="server-login">로그인</button>
-        <button id="server-signup">회원가입</button>
-        <button id="server-reset">비밀번호 재설정 메일</button>
+        <button type="button" id="server-login">로그인</button>
+        <button type="button" id="server-signup">회원가입</button>
+        <button type="button" id="server-reset">비밀번호 재설정 메일</button>
       `}
 
       <hr>
 
-      <button id="server-products">현재 입력 조건으로 검증 상품 조회</button>
+      <button type="button" id="server-products">현재 입력 조건으로 검증 상품 조회</button>
 
       <p>
         물건 입력을 먼저 완료하세요.
@@ -78,56 +80,155 @@ function draw(){
 
   panel.querySelector('details').open=wasOpen;
 
+  // 패널이 화면에 연결되기 전에도 버튼을 찾도록 수정
   const bind=(id,fn)=>{
-    const el=document.getElementById(id);
+    const el=find(id);
+
     if(el){
-      el.onclick=()=>Promise.resolve()
-        .then(fn)
-        .catch(e=>message(
-          '실패: '+e.message+
-          ' · 서버 저장 성공으로 처리하지 않았습니다.'
-        ));
+      el.onclick=event=>{
+        event.preventDefault();
+
+        return Promise.resolve()
+          .then(fn)
+          .catch(e=>message(
+            '실패: '+(e?.message||String(e))+
+            ' · 서버 저장 성공으로 처리하지 않았습니다.'
+          ));
+      };
     }
   };
 
   const credentials=()=>[
-    document.getElementById('server-email').value.trim(),
-    document.getElementById('server-password').value
+    find('server-email')?.value.trim()||'',
+    find('server-password')?.value||''
   ];
 
-  bind('server-login',()=>api.login(...credentials()));
+  // 로그인 처리
+  bind('server-login',async()=>{
+    const [email,password]=credentials();
 
-  bind('server-signup',async()=>{
-    const r=await api.signup(
-      ...credentials(),
-      location.origin+location.pathname
-    );
-    message(
-      r.session
-        ? '가입 완료'
-        : '가입 요청 완료. 이메일 확인이 필요한 경우 메일의 링크를 열어 주세요.'
-    );
+    if(!email||!password){
+      message('이메일과 비밀번호를 입력해 주세요.');
+      return;
+    }
+
+    if(!find('server-email').checkValidity()){
+      message('올바른 이메일 주소를 입력해 주세요.');
+      return;
+    }
+
+    const button=find('server-login');
+
+    button.disabled=true;
+    button.textContent='로그인 중…';
+
+    message('서버에 로그인하고 있습니다…');
+
+    try{
+      const result=await api.login(email,password);
+
+      if(!result?.session){
+        message('로그인 세션을 확인하지 못했습니다.');
+        return;
+      }
+
+      if(find('server-login')===button){
+        message('로그인 성공 · 계정 정보를 불러오는 중입니다.');
+      }
+
+    }catch(e){
+      message('로그인 실패: '+(e?.message||String(e)));
+      console.error('로그인 오류:',e);
+
+    }finally{
+      button.disabled=false;
+      button.textContent='로그인';
+    }
   });
 
+  // 회원가입
+  bind('server-signup',async()=>{
+    const [email,password]=credentials();
+
+    if(!email||!password){
+      message('이메일과 비밀번호를 입력해 주세요.');
+      return;
+    }
+
+    if(!find('server-email').checkValidity()){
+      message('올바른 이메일 주소를 입력해 주세요.');
+      return;
+    }
+
+    const button=find('server-signup');
+    button.disabled=true;
+
+    message('회원가입 요청 중입니다…');
+
+    try{
+      const r=await api.signup(
+        email,
+        password,
+        location.origin+location.pathname
+      );
+
+      if(find('server-signup')===button){
+        message(
+          r.session
+            ? '가입 완료'
+            : '가입 요청 완료. 이메일 확인이 필요한 경우 메일의 링크를 열어 주세요.'
+        );
+      }
+
+    }catch(e){
+      message('회원가입 실패: '+e.message);
+
+    }finally{
+      button.disabled=false;
+    }
+  });
+
+  // 비밀번호 재설정
   bind('server-reset',async()=>{
+    const [email]=credentials();
+
+    if(!email){
+      message('이메일 주소를 입력해 주세요.');
+      return;
+    }
+
+    if(!find('server-email').checkValidity()){
+      message('올바른 이메일 주소를 입력해 주세요.');
+      return;
+    }
+
+    message('재설정 메일 요청 중…');
+
     await api.resetPassword(
-      credentials()[0],
+      email,
       location.origin+location.pathname
     );
+
     message('재설정 메일을 요청했습니다.');
   });
 
+  // 로그아웃
   bind('server-logout',async()=>{
+    message('로그아웃 중입니다…');
+
     await api.logout();
   });
 
+  // 서버 기록 새로고침
   bind('server-refresh',async()=>{
     if(!confirm(
       '저장하지 않은 현재 수정은 사라집니다. 서버에서 다시 불러올까요?'
     ))return;
+
     await load(user);
   });
 
+  // 계정 데이터 저장
   bind('server-save',async()=>{
     if(!ready){
       throw Error('계정 데이터 로딩 실패 또는 로딩 중');
@@ -142,6 +243,7 @@ function draw(){
     message('서버 저장 완료 · revision '+rev);
   });
 
+  // 비회원 기록 가져오기
   bind('server-import',async()=>{
     if(!ready)throw Error('ACCOUNT_NOT_READY');
 
@@ -163,13 +265,16 @@ function draw(){
     );
   });
 
+  // 프로필 등록
   bind('server-register',async()=>{
     await api.register(
-      document.getElementById('server-nick').value
+      find('server-nick').value
     );
+
     message('프로필 저장 완료');
   });
 
+  // 나무와 친구 현황
   bind('server-profile',async()=>{
     const g=epoch;
 
@@ -182,8 +287,10 @@ function draw(){
 
     profile=p;
 
-    document.getElementById('server-profile-result').textContent=
-      JSON.stringify({
+    const target=find('server-profile-result');
+
+    if(target){
+      target.textContent=JSON.stringify({
         내나무:p?{
           nickname:p.nickname,
           completed_trees:p.completed_trees,
@@ -191,11 +298,15 @@ function draw(){
         }:null,
         친구:f
       },null,2);
+    }
   });
 
+  // 검증 상품 조회
   bind('server-products',async()=>{
     const g=epoch;
-    const target=document.getElementById('server-products-result');
+    const target=find('server-products-result');
+
+    if(!target)return;
 
     target.textContent='서버에서 불러오는 중…';
 
@@ -210,16 +321,19 @@ function draw(){
         ? items.map(p=>`
           <article class="card">
             <h3>${escape(p.name)}</h3>
+
             <p>
               ${escape(p.brand)} ·
               ${p.price.toLocaleString('ko-KR')}원
             </p>
+
             <p>
               ${escape(p.shippingNotice)}
               ${p.shipping===null
                 ? ''
                 : p.shipping.toLocaleString('ko-KR')+'원'}
             </p>
+
             <p>가격 확인: ${escape(p.checked_at)}</p>
 
             ${p.evidence
@@ -257,6 +371,7 @@ function draw(){
   });
 }
 
+// 계정 데이터 불러오기
 async function load(nextUser){
   const g=++epoch;
 
@@ -265,19 +380,25 @@ async function load(nextUser){
   profile=null;
   rev=0;
 
-  b.clear(!!user);
-  draw();
-
-  if(!user)return;
-
   try{
+    b.clear(!!user);
+
+    draw();
+    mountAccountPanel();
+
+    if(!user)return;
+
     const row=await api.load();
 
     if(g!==epoch)return;
 
     rev=row?.revision??0;
+
     b.apply(row?.data??{});
+
     ready=true;
+
+    mountAccountPanel();
 
     message(
       '계정 기록 불러오기 완료 · 수정 후 계정에 저장을 눌러 주세요.'
@@ -285,16 +406,22 @@ async function load(nextUser){
 
   }catch(e){
     if(g===epoch){
+      ready=false;
+
       message(
         '계정 기록 불러오기 실패: '+
-        e.message+
+        (e?.message||String(e))+
         ' · 로컬 기록으로 대체하지 않았습니다.'
       );
+
+      console.error('계정 로딩 오류:',e);
     }
   }
 }
 
+// 로그인 상태 변경 감지
 client.auth.onAuthStateChange((event,session)=>{
+
   if(event==='PASSWORD_RECOVERY'){
     setTimeout(async()=>{
       const p=prompt('새 비밀번호를 입력하세요.');
@@ -311,7 +438,7 @@ client.auth.onAuthStateChange((event,session)=>{
   }
 
   if(
-    session?.user.id===user?.id &&
+    session?.user?.id===user?.id &&
     event==='TOKEN_REFRESHED'
   )return;
 
@@ -321,9 +448,7 @@ client.auth.onAuthStateChange((event,session)=>{
   );
 });
 
-// 마이페이지에서만 기존 계정 패널 하나를 표시합니다.
-// 화면이 다시 렌더링되어도 계정 패널을 다시 연결합니다.
-
+// 마이페이지에서만 계정 패널 표시
 function mountAccountPanel(){
   const app=document.getElementById('app');
 
@@ -334,7 +459,7 @@ function mountAccountPanel(){
   const isSettings=!!active &&
     (active.textContent||'').includes('마이페이지');
 
-  if(!app || !isSettings){
+  if(!app||!isSettings){
     if(panel.isConnected)panel.remove();
     return;
   }
@@ -347,7 +472,9 @@ function mountAccountPanel(){
 const appRoot=document.getElementById('app');
 const navRoot=document.getElementById('nav');
 
-const accountObserver=new MutationObserver(mountAccountPanel);
+const accountObserver=new MutationObserver(
+  mountAccountPanel
+);
 
 if(appRoot){
   accountObserver.observe(appRoot,{
@@ -364,9 +491,11 @@ if(navRoot){
   });
 }
 
+// 초기 화면 및 계정 패널 연결
 draw();
 mountAccountPanel();
 
+// 예기치 못한 오류 기록
 window.addEventListener('unhandledrejection',e=>{
   if(e.reason?.message){
     console.error(e.reason.message);
