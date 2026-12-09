@@ -1,0 +1,17 @@
+.v2-dashboard{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}.v2-dashboard .card{margin:0}.v2-stack{display:grid;gap:14px}.v2-action{width:100%;text-align:left;padding:20px;display:grid;gap:7px}.v2-action strong{font-size:1.25rem}.v2-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.v2-shortcuts button{text-align:left;padding:16px;min-height:76px}.v2-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px}.v2-summary strong{display:block;font-size:1.3rem}.v2-dashboard .tree-zone{height:clamp(190px,30vw,330px)}.v2-dashboard .tree-meta h2{font-size:1.1rem}.v2-warning{border:1px solid #bd5545;background:#fff1ed;color:#8d3026;border-radius:14px;padding:16px}.v2-score{font-size:3rem;font-weight:800}.v2-tour{z-index:10001;position:relative;outline:4px solid #9dc76b;outline-offset:4px;box-shadow:0 0 0 200vmax #14261caa!important}.v2-tip{position:fixed;z-index:10002;bottom:90px;left:50%;transform:translateX(-50%);width:min(92%,440px);padding:20px;background:var(--card,#fff);color:var(--text,#25382c);border:1px solid #92ad81;border-radius:20px;box-shadow:0 10px 40px #0003}.v2-seed-stage{position:relative;height:220px;display:grid;place-items:center;overflow:hidden}.v2-seed-stage img{width:220px;height:220px;object-fit:contain}.v2-seed-stage .seed{width:20px;height:30px;background:#9a7049;clip-path:polygon(50% 0,90% 25%,100% 65%,50% 100%,0 65%,10% 25%);position:absolute;top:30px;left:calc(50% - 10px)}.v2-seed-stage.planting .seed{animation:v2drop .8s ease-in forwards}.v2-seed-stage.planting img{animation:v2grow 1.3s .8s both}@keyframes v2drop{to{transform:translateY(135px);opacity:0}}@keyframes v2grow{from{opacity:0;clip-path:inset(100% 0 0 0)}to{opacity:1;clip-path:inset(0)}}@media(max-width:700px){.v2-dashboard{grid-template-columns:1fr}.v2-dashboard .tree-zone{height:210px}}@media(prefers-reduced-motion:reduce){.v2-seed-stage *{animation:none!important}}
+.v2-seed-stage img{position:absolute;inset:0;margin:auto;width:min(100%,230px);height:220px;object-fit:contain}
+.v2-seed-stage.planting .v2-seed-art{animation:v2seedFade 1.2s ease-in-out both}
+.v2-seed-stage.planting .v2-sprout-art{animation:v2sproutFade 1.3s .65s both}
+@keyframes v2seedFade{0%,35%{opacity:1}100%{opacity:0;transform:scale(.98)}}
+@keyframes v2sproutFade{0%{opacity:0;transform:scale(.94)}100%{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.v2-seed-stage.planting .v2-seed-art{visibility:hidden}}
+body.reduce .v2-seed-stage.planting .v2-seed-art{visibility:hidden}body.reduce .v2-seed-stage.planting .v2-sprout-art{animation:none!important}
+/* Small-screen and keyboard accessibility refinements */
+.v2-dashboard>*,.v2-stack>*,.v2-summary>*,.v2-shortcuts>*{min-width:0}
+.v2-summary strong,.v2-action span,.v2-shortcuts button{overflow-wrap:anywhere}
+.v2-action,.v2-shortcuts button{min-height:48px}
+#v2-output{scroll-margin-top:88px}
+#v2-output p{overflow-wrap:anywhere}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #81ad61;outline-offset:3px}
+.v2-tip{color:var(--ink);max-height:42dvh;overflow:auto;bottom:max(86px,env(safe-area-inset-bottom));}
+@media(max-width:400px){.v2-dashboard{gap:10px}.v2-stack{gap:10px}.v2-summary{gap:8px}.v2-summary strong{font-size:1.1rem}.v2-shortcuts button{padding:12px;min-height:64px}.v2-action{padding:16px}.v2-dashboard .tree-zone{height:180px}.v2-tip{padding:14px}.v2-tip h2{font-size:1.1rem}.v2-score{font-size:2.5rem}}
