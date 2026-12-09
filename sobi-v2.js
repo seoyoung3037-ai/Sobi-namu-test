@@ -47,3 +47,343 @@ const v2Clear=window.sobiBridge.clear;window.sobiBridge.clear=function(active){v
 const v2Render=render;render=function(){v2Render();if(v2.tour>=0&&!document.querySelector('.v2-tour')){v2.tour=-1;document.querySelector('.v2-tip')?.remove();}};
 const guide=document.createElement('button');guide.className='header-icon-btn';guide.textContent='?';guide.title='사용 가이드';guide.setAttribute('aria-label','사용 가이드');guide.onclick=v2Guide;document.querySelector('.header-right').prepend(guide);
 render();try{if(!localStorage.getItem('sobi-v2-guide'))setTimeout(()=>{if(page==='home'&&!document.getElementById('modal').open)v2Guide()},1200)}catch{}
+
+/* 소비나무 2.1 무료 분석 및 UI 개선 */
+(() => {
+  const oldTree = treeBlock;
+  treeBlock = function () {
+    return oldTree()
+      .replace('서버 성장 ', '성장 ')
+      .replace('서버 유효 기록 ', '실천 ')
+      .replace(/<h2 style="margin:13px 0 5px">.*?<\/h2>/, '')
+      .replace('<p class="muted">오늘도 나에게 필요한 선택을 해보세요.</p>', '');
+  };
+
+  const oldTreePage = treePage;
+  treePage = function () {
+    return oldTreePage()
+      .replace(/<p class="note">시제품 임시값:[^<]*<\/p>/, '')
+      .replace(/<p>누적 보상 [^<]*<\/p>/, '')
+      .replace('나의 서버 소비나무', '나의 소비나무');
+  };
+
+  home = function () {
+    return `
+      <h1>오늘의 소비나무</h1>
+      <div class="v2-dashboard">
+        <section class="card" id="v2-tree">
+          <h2>나의 소비나무</h2>
+          ${treeBlock()}
+          <button class="primary"
+            style="width:100%;margin-top:12px"
+            onclick="recordForm()">
+            + 실천 기록
+          </button>
+        </section>
+
+        <div class="v2-stack">
+          <button id="v2-check"
+            class="primary v2-action"
+            onclick="go('input')">
+            <strong>소비 점검 →</strong>
+            <span>구매 전 판단하기</span>
+          </button>
+
+          <section class="card" id="v2-manage">
+            <div class="row between">
+              <h2>소비 관리</h2>
+              <button onclick="manageTab='overview';go('manage')">
+                관리 →
+              </button>
+            </div>
+            ${v2summary().replace(
+              '미구매 기록 금액 (저축액 아님)',
+              '미구매 금액'
+            )}
+          </section>
+
+          <div class="v2-shortcuts">
+            <button id="v2-record"
+              onclick="manageTab='records';go('manage')">
+              실천 내역
+            </button>
+
+            <button id="v2-friends"
+              onclick="v2Friends()">
+              친구 · 랭킹
+            </button>
+          </div>
+        </div>
+      </div>`;
+  };
+
+  input = function () {
+    return `
+      <h1>소비 점검</h1>
+
+      <form class="card form"
+        id="v2-form"
+        onsubmit="v2Analyze(event)">
+
+        <label>물건 이름</label>
+        <input name="name" required maxlength="120"
+          placeholder="예: 무선 이어폰">
+
+        <label>예상 가격 (원)</label>
+        <input name="price" type="number"
+          min="0" max="1000000000" required>
+
+        <label>구매 가능한 예산 (원)</label>
+        <input name="budget" type="number"
+          min="0" max="1000000000" required>
+
+        <label>구매 이유</label>
+        <textarea name="reason" required
+          maxlength="500"
+          placeholder="어떤 상황에서 필요한가요?"></textarea>
+
+        <label>구매 필요성</label>
+        <select name="need" required>
+          <option value="">선택하세요</option>
+          <option value="essential">꼭 필요해요</option>
+          <option value="useful">있으면 편리해요</option>
+          <option value="want">취향이나 유행 때문이에요</option>
+        </select>
+
+        <label>대체할 물건</label>
+        <select name="alternative" required>
+          <option value="">선택하세요</option>
+          <option value="yes">있어요</option>
+          <option value="no">없어요</option>
+          <option value="unknown">잘 모르겠어요</option>
+        </select>
+
+        <label>예상 사용 빈도</label>
+        <select name="frequency" required>
+          <option value="">선택하세요</option>
+          <option value="often">자주</option>
+          <option value="sometimes">가끔</option>
+          <option value="rarely">드물게</option>
+        </select>
+
+        <label>예상 사용 기간</label>
+        <select name="life" required>
+          <option value="">선택하세요</option>
+          <option value="long">1년 이상</option>
+          <option value="medium">1개월~1년</option>
+          <option value="short">1개월 미만</option>
+        </select>
+
+        <button class="primary" type="submit">
+          소비 분석하기
+        </button>
+
+        <p id="v2-status" role="status"></p>
+      </form>
+
+      <div id="v2-output"></div>`;
+  };
+
+  v2Analyze = function (event) {
+    event.preventDefault();
+
+    const p = Object.fromEntries(
+      new FormData(event.target)
+    );
+
+    p.price = Number(p.price);
+    p.budget = Number(p.budget);
+
+    if (
+      !p.name.trim() ||
+      !p.reason.trim() ||
+      !Number.isFinite(p.price) ||
+      !Number.isFinite(p.budget) ||
+      p.price < 0 ||
+      p.budget < 0
+    ) {
+      return toast('입력 내용을 확인해 주세요.');
+    }
+
+    const need = {
+      essential: 95,
+      useful: 60,
+      want: 15
+    }[p.need];
+
+    const alt = {
+      yes: 10,
+      no: 90,
+      unknown: 45
+    }[p.alternative];
+
+    const usage = {
+      often: 95,
+      sometimes: 55,
+      rarely: 15
+    }[p.frequency];
+
+    const life = {
+      long: 90,
+      medium: 55,
+      short: 20
+    }[p.life];
+
+    const ratio = p.budget > 0
+      ? p.price / p.budget
+      : p.price === 0 ? 0 : Infinity;
+
+    const affordable =
+      ratio <= 0.25 ? 95 :
+      ratio <= 0.5 ? 80 :
+      ratio <= 1 ? 60 :
+      ratio <= 1.5 ? 25 : 5;
+
+    const economic = Math.round(
+      affordable * 0.65 + usage * 0.35
+    );
+
+    const sustainable = Math.round(
+      life * 0.55 + alt * 0.30 + usage * 0.15
+    );
+
+    const scores = [
+      need, economic, alt, sustainable, usage
+    ];
+
+    const score = Math.round(
+      need * 0.30 +
+      economic * 0.30 +
+      alt * 0.15 +
+      sustainable * 0.15 +
+      usage * 0.10
+    );
+
+    const money = n =>
+      Math.round(n).toLocaleString('ko-KR') + '원';
+
+    const economicText =
+      (p.budget > 0
+        ? '가용 예산의 ' +
+          Math.round(ratio * 100) +
+          '%를 사용하는 소비입니다. '
+        : '가용 예산이 없습니다. ') +
+
+      (p.price > p.budget
+        ? '예산을 ' +
+          money(p.price - p.budget) +
+          ' 초과합니다. '
+        : '구매 후 남는 예산은 ' +
+          money(p.budget - p.price) +
+          '입니다. ') +
+
+      (p.frequency === 'rarely'
+        ? '사용 빈도가 낮아 사용당 비용이 증가할 수 있습니다.'
+        : '사용 기간과 빈도를 고려해 가격 대비 효용을 비교하세요.') +
+
+      ' 다른 소비나 저축을 포기하는 기회비용도 고려하세요.';
+
+    const sustainabilityText =
+      (p.life === 'long'
+        ? '장기간 사용은 잦은 교체와 폐기물을 줄이는 데 도움이 됩니다. '
+        : '사용 기간이 짧다면 교체와 폐기 가능성을 고려해야 합니다. ') +
+
+      (p.alternative === 'yes'
+        ? '기존 물건을 활용하는 것이 추가 자원 소비를 줄이는 대안입니다.'
+        : '내구성, 수리 가능성, 중고 거래 및 재사용 가능성을 확인하세요.') +
+
+      ' 실제 환경 영향은 제품별 자료가 필요합니다.';
+
+    const advice =
+      p.price > p.budget
+        ? '구매를 보류하고 예산에 맞는 대안을 찾아보세요.'
+        : score < 40
+        ? '충동구매 가능성을 고려하여 하루 이상 고민해 보세요.'
+        : p.alternative === 'yes'
+        ? '기존 물건을 먼저 활용해 보세요.'
+        : score < 70
+        ? '가격과 대체재를 충분히 비교한 후 결정하세요.'
+        : '예산과 사용 계획을 확인한 후 구매를 고려해 보세요.';
+
+    v2.input = p;
+    v2.recorded = false;
+    v2.score = score;
+    v2.report = {
+      scores,
+      economic: economicText,
+      sustainability: sustainabilityText,
+      advice,
+      method: 'rules'
+    };
+
+    db.draft = {
+      ...db.draft,
+      name: p.name,
+      budget: p.price,
+      usage: p.reason
+    };
+
+    const labels = [
+      '구매 필요성',
+      '경제적 합리성',
+      '대체재 검토',
+      '지속가능성',
+      '활용도'
+    ];
+
+    document.getElementById('v2-status')
+      .textContent = '';
+
+    document.getElementById('v2-output')
+      .innerHTML = `
+      <section class="card">
+        <h2>소비 점검 결과</h2>
+        <p>${esc(p.name)} · ${money(p.price)}</p>
+
+        <div class="v2-score">
+          ${score} <small>/ 100</small>
+        </div>
+
+        ${score < 40 ? `
+          <div class="v2-warning">
+            ⚠ 구매 재고 권장
+          </div>` : ''}
+
+        ${scores.map((n, i) => `
+          <div style="margin-top:14px">
+            <div class="row between">
+              <span>${labels[i]}</span>
+              <strong>${n}점</strong>
+            </div>
+            <div class="bar">
+              <span style="width:${n}%"></span>
+            </div>
+          </div>
+        `).join('')}
+
+        <h3>경제적 분석</h3>
+        <p>${esc(economicText)}</p>
+
+        <h3>지속가능성 분석</h3>
+        <p>${esc(sustainabilityText)}</p>
+
+        <h3>소비나무의 제안</h3>
+        <p>${esc(advice)}</p>
+
+        <small>입력 기반 규칙 평가 · 참고용</small>
+
+        <button class="primary"
+          style="width:100%;margin-top:16px"
+          onclick="v2Practice()">
+          실천 기록하기
+        </button>
+      </section>`;
+
+    document.getElementById('v2-output')
+      .scrollIntoView({
+        behavior: db.prefs.reduce ? 'auto' : 'smooth'
+      });
+  };
+
+  render();
+})();
